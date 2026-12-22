@@ -431,19 +431,24 @@ class LocalFileVolume extends BaseModel
             }
             $chmod = data_get($this, 'chmod');
             $chown = data_get($this, 'chown');
-            if ($content) {
-                $content = base64_encode($content);
-                $commands->push("echo '$content' | base64 -d | tee {$escapedPath} > /dev/null");
-            } else {
-                $commands->push("touch {$escapedPath}");
-            }
-            // a+rx instead of +x: +x follows the server umask, so a strict umask leaves the file unreadable for a non-root container user.
-            $commands->push("chmod a+rx {$escapedPath}");
-            if ($chown) {
-                $commands->push('chown -- '.escapeshellarg($chown)." {$escapedPath}");
-            }
+            $write = $content ? "echo '".base64_encode($content)."' | base64 -d | tee {$escapedPath} > /dev/null" : null;
             if ($chmod) {
+                // Mode and owner first, so content such as a private key is never readable in between.
+                $commands->push("touch {$escapedPath}");
                 $commands->push('chmod -- '.escapeshellarg($chmod)." {$escapedPath}");
+                if ($chown) {
+                    $commands->push('chown -- '.escapeshellarg($chown)." {$escapedPath}");
+                }
+                if ($write) {
+                    $commands->push($write);
+                }
+            } else {
+                $commands->push($write ?? "touch {$escapedPath}");
+                // a+rx instead of +x: +x follows the server umask, so a strict umask leaves the file unreadable for a non-root container user.
+                $commands->push("chmod a+rx {$escapedPath}");
+                if ($chown) {
+                    $commands->push('chown -- '.escapeshellarg($chown)." {$escapedPath}");
+                }
             }
         } elseif (! $isDir && $this->is_directory) {
             $commands->push("mkdir -p {$escapedPath} > /dev/null 2>&1 || true");

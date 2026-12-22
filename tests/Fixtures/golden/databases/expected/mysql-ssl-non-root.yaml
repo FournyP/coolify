@@ -46,9 +46,9 @@ calls:
     host: golden-server
     script: |-
       sudo mkdir -p '/data/coolify/databases/goldenmysql0000000000001/ssl' > /dev/null 2>&1 || sudo true
-      echo '<file /data/coolify/databases/goldenmysql0000000000001/ssl/server.crt>' | sudo base64 -d | sudo tee '/data/coolify/databases/goldenmysql0000000000001/ssl/server.crt' > /dev/null
-      sudo chmod a+rx '/data/coolify/databases/goldenmysql0000000000001/ssl/server.crt'
+      sudo touch '/data/coolify/databases/goldenmysql0000000000001/ssl/server.crt'
       sudo chmod -- '644' '/data/coolify/databases/goldenmysql0000000000001/ssl/server.crt'
+      echo '<file /data/coolify/databases/goldenmysql0000000000001/ssl/server.crt>' | sudo base64 -d | sudo tee '/data/coolify/databases/goldenmysql0000000000001/ssl/server.crt' > /dev/null
   - via: batch
     host: golden-server
     script: |-
@@ -95,9 +95,9 @@ calls:
     host: golden-server
     script: |-
       sudo mkdir -p '/data/coolify/databases/goldenmysql0000000000001/ssl' > /dev/null 2>&1 || sudo true
-      echo '<file /data/coolify/databases/goldenmysql0000000000001/ssl/server.key>' | sudo base64 -d | sudo tee '/data/coolify/databases/goldenmysql0000000000001/ssl/server.key' > /dev/null
-      sudo chmod a+rx '/data/coolify/databases/goldenmysql0000000000001/ssl/server.key'
+      sudo touch '/data/coolify/databases/goldenmysql0000000000001/ssl/server.key'
       sudo chmod -- '600' '/data/coolify/databases/goldenmysql0000000000001/ssl/server.key'
+      echo '<file /data/coolify/databases/goldenmysql0000000000001/ssl/server.key>' | sudo base64 -d | sudo tee '/data/coolify/databases/goldenmysql0000000000001/ssl/server.key' > /dev/null
   - via: batch
     host: golden-server
     script: |-
@@ -166,9 +166,9 @@ calls:
     host: golden-server
     script: |-
       sudo mkdir -p '/data/coolify/databases/goldenmysql0000000000001/ssl' > /dev/null 2>&1 || sudo true
-      echo '<file /data/coolify/databases/goldenmysql0000000000001/ssl/server.crt>' | sudo base64 -d | sudo tee '/data/coolify/databases/goldenmysql0000000000001/ssl/server.crt' > /dev/null
-      sudo chmod a+rx '/data/coolify/databases/goldenmysql0000000000001/ssl/server.crt'
+      sudo touch '/data/coolify/databases/goldenmysql0000000000001/ssl/server.crt'
       sudo chmod -- '644' '/data/coolify/databases/goldenmysql0000000000001/ssl/server.crt'
+      echo '<file /data/coolify/databases/goldenmysql0000000000001/ssl/server.crt>' | sudo base64 -d | sudo tee '/data/coolify/databases/goldenmysql0000000000001/ssl/server.crt' > /dev/null
   - via: batch
     host: golden-server
     script: |-
@@ -215,9 +215,9 @@ calls:
     host: golden-server
     script: |-
       sudo mkdir -p '/data/coolify/databases/goldenmysql0000000000001/ssl' > /dev/null 2>&1 || sudo true
-      echo '<file /data/coolify/databases/goldenmysql0000000000001/ssl/server.key>' | sudo base64 -d | sudo tee '/data/coolify/databases/goldenmysql0000000000001/ssl/server.key' > /dev/null
-      sudo chmod a+rx '/data/coolify/databases/goldenmysql0000000000001/ssl/server.key'
+      sudo touch '/data/coolify/databases/goldenmysql0000000000001/ssl/server.key'
       sudo chmod -- '600' '/data/coolify/databases/goldenmysql0000000000001/ssl/server.key'
+      echo '<file /data/coolify/databases/goldenmysql0000000000001/ssl/server.key>' | sudo base64 -d | sudo tee '/data/coolify/databases/goldenmysql0000000000001/ssl/server.key' > /dev/null
   - via: batch
     host: golden-server
     script: |-

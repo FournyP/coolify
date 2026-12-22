@@ -46,9 +46,9 @@ calls:
     host: golden-server
     script: |-
       mkdir -p '/data/coolify/databases/goldenredis0000000000001/ssl' > /dev/null 2>&1 || true
-      echo '<file /data/coolify/databases/goldenredis0000000000001/ssl/server.crt>' | base64 -d | tee '/data/coolify/databases/goldenredis0000000000001/ssl/server.crt' > /dev/null
-      chmod a+rx '/data/coolify/databases/goldenredis0000000000001/ssl/server.crt'
+      touch '/data/coolify/databases/goldenredis0000000000001/ssl/server.crt'
       chmod -- '644' '/data/coolify/databases/goldenredis0000000000001/ssl/server.crt'
+      echo '<file /data/coolify/databases/goldenredis0000000000001/ssl/server.crt>' | base64 -d | tee '/data/coolify/databases/goldenredis0000000000001/ssl/server.crt' > /dev/null
   - via: batch
     host: golden-server
     script: |-
@@ -95,9 +95,9 @@ calls:
     host: golden-server
     script: |-
       mkdir -p '/data/coolify/databases/goldenredis0000000000001/ssl' > /dev/null 2>&1 || true
-      echo '<file /data/coolify/databases/goldenredis0000000000001/ssl/server.key>' | base64 -d | tee '/data/coolify/databases/goldenredis0000000000001/ssl/server.key' > /dev/null
-      chmod a+rx '/data/coolify/databases/goldenredis0000000000001/ssl/server.key'
+      touch '/data/coolify/databases/goldenredis0000000000001/ssl/server.key'
       chmod -- '600' '/data/coolify/databases/goldenredis0000000000001/ssl/server.key'
+      echo '<file /data/coolify/databases/goldenredis0000000000001/ssl/server.key>' | base64 -d | tee '/data/coolify/databases/goldenredis0000000000001/ssl/server.key' > /dev/null
   - via: batch
     host: golden-server
     script: |-
@@ -166,9 +166,9 @@ calls:
     host: golden-server
     script: |-
       mkdir -p '/data/coolify/databases/goldenredis0000000000001/ssl' > /dev/null 2>&1 || true
-      echo '<file /data/coolify/databases/goldenredis0000000000001/ssl/server.crt>' | base64 -d | tee '/data/coolify/databases/goldenredis0000000000001/ssl/server.crt' > /dev/null
-      chmod a+rx '/data/coolify/databases/goldenredis0000000000001/ssl/server.crt'
+      touch '/data/coolify/databases/goldenredis0000000000001/ssl/server.crt'
       chmod -- '644' '/data/coolify/databases/goldenredis0000000000001/ssl/server.crt'
+      echo '<file /data/coolify/databases/goldenredis0000000000001/ssl/server.crt>' | base64 -d | tee '/data/coolify/databases/goldenredis0000000000001/ssl/server.crt' > /dev/null
   - via: batch
     host: golden-server
     script: |-
@@ -215,9 +215,9 @@ calls:
     host: golden-server
     script: |-
       mkdir -p '/data/coolify/databases/goldenredis0000000000001/ssl' > /dev/null 2>&1 || true
-      echo '<file /data/coolify/databases/goldenredis0000000000001/ssl/server.key>' | base64 -d | tee '/data/coolify/databases/goldenredis0000000000001/ssl/server.key' > /dev/null
-      chmod a+rx '/data/coolify/databases/goldenredis0000000000001/ssl/server.key'
+      touch '/data/coolify/databases/goldenredis0000000000001/ssl/server.key'
       chmod -- '600' '/data/coolify/databases/goldenredis0000000000001/ssl/server.key'
+      echo '<file /data/coolify/databases/goldenredis0000000000001/ssl/server.key>' | base64 -d | tee '/data/coolify/databases/goldenredis0000000000001/ssl/server.key' > /dev/null
   - via: batch
     host: golden-server
     script: |-

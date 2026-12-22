@@ -87,3 +87,30 @@ test('file storage makes the file readable for every user, independent of the se
     Process::assertRan(fn ($process) => str_contains(remoteProcessScript($process), "\nchmod a+rx {$file}"));
     Process::assertDidntRun(fn ($process) => str_contains(remoteProcessScript($process), "chmod +x {$file}"));
 });
+
+test('file storage with a mode applies the mode and owner before writing the content', function () {
+    $volume = LocalFileVolume::create([
+        'fs_path' => './certs/server.key',
+        'mount_path' => '/etc/certs/server.key',
+        'content' => 'private key',
+        'is_directory' => false,
+        'resource_id' => $this->serviceApplication->id,
+        'resource_type' => $this->serviceApplication->getMorphClass(),
+    ])->fresh();
+    $volume->forceFill(['chown' => '999:999', 'chmod' => '0600'])->save();
+
+    $volume->fresh()->saveStorageOnServer();
+
+    $file = escapeshellarg($this->service->workdir().'/certs/server.key');
+    Process::assertRan(function ($process) use ($file) {
+        $script = remoteProcessScript($process);
+        $created = strpos($script, "touch {$file}");
+        $mode = strpos($script, "chmod -- '0600' {$file}");
+        $owner = strpos($script, "chown -- '999:999' {$file}");
+        $content = strpos($script, "tee {$file}");
+
+        return $created !== false && $mode !== false && $owner !== false && $content !== false
+            && $created < $mode && $mode < $owner && $owner < $content
+            && ! str_contains($script, "chmod a+rx {$file}");
+    });
+});
