@@ -10,6 +10,7 @@ use App\Models\Application;
 use App\Models\ApplicationDeploymentQueue;
 use App\Models\Environment;
 use App\Models\InstanceSettings;
+use App\Models\LocalFileVolume;
 use App\Models\LocalPersistentVolume;
 use App\Models\Project;
 use App\Models\S3Storage;
@@ -449,6 +450,21 @@ test('manage_storage creates, updates, and deletes storages of the token team', 
     $deleted = mcpOpsCall($token, 'manage_storage', ['action' => 'delete', 'resource' => 'application', 'uuid' => $application->uuid, 'storage_uuid' => $volume->uuid, 'confirm' => true]);
     expect(mcpOpsIsError($deleted))->toBeFalse()
         ->and($volume->fresh())->toBeNull();
+});
+
+test('manage_storage saves chown and chmod of a file storage only with the deploy ability', function () {
+    $database = $this->own['database'];
+    $arguments = ['action' => 'create', 'resource' => 'database', 'uuid' => $database->uuid, 'data' => ['type' => 'file', 'mount_path' => '/certs/server.key', 'chown' => '999:999', 'chmod' => '0600']];
+
+    $denied = mcpOpsCall(mcpOpsToken($this->user), 'manage_storage', $arguments);
+    expect(mcpOpsIsError($denied))->toBeTrue()
+        ->and(LocalFileVolume::where('resource_id', $database->id)->where('mount_path', '/certs/server.key')->exists())->toBeFalse();
+
+    $created = mcpOpsCall(mcpOpsToken($this->user, ['read', 'write', 'deploy']), 'manage_storage', $arguments);
+    expect(mcpOpsIsError($created))->toBeFalse();
+    $storage = LocalFileVolume::where('resource_id', $database->id)->where('mount_path', '/certs/server.key')->sole();
+    expect($storage->chown)->toBe('999:999')
+        ->and($storage->chmod)->toBe('0600');
 });
 
 test('manage_storage sets, runs, and removes a volume backup without returning S3 secrets', function () {

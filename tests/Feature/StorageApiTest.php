@@ -14,6 +14,7 @@ use App\Models\StandaloneDocker;
 use App\Models\StandalonePostgresql;
 use App\Models\Team;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Crypt;
@@ -949,4 +950,253 @@ describe('storage responses for a read-only member', function () {
             ->and($response->json('file_storages.0'))->not->toHaveKey('resource')
             ->and($response->json('persistent_storages.0'))->not->toHaveKey('resource');
     })->with(['applications', 'databases']);
+});
+
+/**
+ * @return array{0: Model, 1: string, 2: array<string, string>}
+ */
+function filePermissionStorageTarget($context, string $resourceType): array
+{
+    if ($resourceType === 'application') {
+        $resource = createTestApplication($context);
+
+        return [$resource, "/api/v1/applications/{$resource->uuid}/storages", []];
+    }
+    if ($resourceType === 'database') {
+        $resource = createTestDatabase($context);
+
+        return [$resource, "/api/v1/databases/{$resource->uuid}/storages", []];
+    }
+    [$service, $resource] = createTestServiceApplication($context);
+
+    return [$resource, "/api/v1/services/{$service->uuid}/storages", ['resource_uuid' => $resource->uuid]];
+}
+
+describe('chown and chmod of a file storage through the API', function () {
+    beforeEach(function () {
+        config(['constants.ssh.mux_enabled' => false]);
+        Process::fake(fn ($process) => Process::result(output: match (true) {
+            str_contains(remoteProcessScript($process), 'empty-directory') => remoteFileStatesOutput('missing'),
+            str_contains(remoteProcessScript($process), 'readlink -f') => 'OK',
+            default => '',
+        }));
+    });
+
+    test('saves chown and chmod on create and applies them to the file on the server', function (string $resourceType) {
+        [$resource, $url, $payload] = filePermissionStorageTarget($this, $resourceType);
+
+        $response = $this->withToken($this->bearerToken)->postJson($url, [...$payload,
+            'type' => 'file',
+            'mount_path' => '/certs/server.key',
+            'content' => 'private key',
+            'chown' => '999:999',
+            'chmod' => '0600',
+        ]);
+
+        $response->assertCreated()
+            ->assertJsonPath('chown', '999:999')
+            ->assertJsonPath('chmod', '0600');
+        $storage = $resource->fileStorages()->sole();
+        expect($storage->chown)->toBe('999:999')
+            ->and($storage->chmod)->toBe('0600');
+        Bus::assertDispatched(ServerStorageSaveJob::class, fn (ServerStorageSaveJob $job) => $job->localFileVolume->is($storage));
+
+        (new ServerStorageSaveJob($storage))->handle();
+
+        $file = escapeshellarg($storage->fs_path);
+        Process::assertRan(fn ($process) => str_contains(remoteProcessScript($process), "| base64 -d | tee {$file} > /dev/null\nchmod a+rx {$file}\nchown -- '999:999' {$file}\nchmod -- '0600' {$file}"));
+    })->with(['application', 'database', 'service']);
+
+    test('updates chown and chmod and applies them to the file on the server', function (string $resourceType) {
+        [$resource, $url] = filePermissionStorageTarget($this, $resourceType);
+        $storage = LocalFileVolume::create([
+            'fs_path' => $resource->workdir().'/server.key',
+            'mount_path' => '/certs/server.key',
+            'content' => 'private key',
+            'is_directory' => false,
+            'resource_id' => $resource->id,
+            'resource_type' => $resource->getMorphClass(),
+        ]);
+        // Forget the job that the create dispatched.
+        Bus::fake();
+
+        $this->withToken($this->bearerToken)->patchJson($url, [
+            'uuid' => $storage->uuid,
+            'type' => 'file',
+            'chown' => 'postgres',
+            'chmod' => '640',
+        ])->assertOk()
+            ->assertJsonPath('chown', 'postgres')
+            ->assertJsonPath('chmod', '640');
+
+        expect($storage->refresh()->chown)->toBe('postgres')
+            ->and($storage->chmod)->toBe('640');
+        Bus::assertDispatched(ServerStorageSaveJob::class, fn (ServerStorageSaveJob $job) => $job->localFileVolume->is($storage));
+
+        (new ServerStorageSaveJob($storage))->handle();
+
+        $file = escapeshellarg($storage->fs_path);
+        Process::assertRan(fn ($process) => str_contains(remoteProcessScript($process), "\nchown -- 'postgres' {$file}\nchmod -- '640' {$file}"));
+    })->with(['application', 'database', 'service']);
+
+    test('clears chown and chmod on update with null, so the next write makes the file readable by every user again', function () {
+        [$resource, $url] = filePermissionStorageTarget($this, 'database');
+        $storage = LocalFileVolume::create([
+            'fs_path' => $resource->workdir().'/server.key',
+            'mount_path' => '/certs/server.key',
+            'content' => 'private key',
+            'is_directory' => false,
+            'resource_id' => $resource->id,
+            'resource_type' => $resource->getMorphClass(),
+        ]);
+        $storage->forceFill(['chown' => '999:999', 'chmod' => '0600'])->save();
+        Bus::fake();
+
+        $this->withToken($this->bearerToken)->patchJson($url, [
+            'uuid' => $storage->uuid,
+            'type' => 'file',
+            'chown' => null,
+            'chmod' => null,
+        ])->assertOk()
+            ->assertJsonPath('chown', null)
+            ->assertJsonPath('chmod', null);
+
+        expect($storage->refresh()->chown)->toBeNull()
+            ->and($storage->chmod)->toBeNull();
+
+        (new ServerStorageSaveJob($storage))->handle();
+
+        $file = escapeshellarg($storage->fs_path);
+        Process::assertRan(fn ($process) => str_contains(remoteProcessScript($process), "\nchmod a+rx {$file}")
+            && ! str_contains(remoteProcessScript($process), 'chown -- ')
+            && ! str_contains(remoteProcessScript($process), 'chmod -- '));
+    });
+
+    test('rejects a chown or chmod on create that is not an owner or an octal mode', function (string $field, string $value) {
+        [$resource, $url] = filePermissionStorageTarget($this, 'database');
+
+        $this->withToken($this->bearerToken)->postJson($url, [
+            'type' => 'file',
+            'mount_path' => '/certs/server.key',
+            'content' => 'private key',
+            $field => $value,
+        ])->assertUnprocessable()
+            ->assertJsonPath('message', 'Validation failed.')
+            ->assertJsonValidationErrors($field);
+
+        expect($resource->fileStorages()->exists())->toBeFalse();
+    })->with([
+        'mode with a shell command' => ['chmod', '600; id'],
+        'symbolic mode' => ['chmod', 'u+rw'],
+        'mode with a digit above 7' => ['chmod', '0800'],
+        'mode with 5 digits' => ['chmod', '00600'],
+        'mode with 2 digits' => ['chmod', '60'],
+        'mode with an octal prefix' => ['chmod', '0o600'],
+        'mode with the setuid bit' => ['chmod', '4755'],
+        'mode with the setgid bit' => ['chmod', '2755'],
+        'mode with the sticky bit' => ['chmod', '1777'],
+        'owner with a shell command' => ['chown', 'root; id'],
+        'owner with a command substitution' => ['chown', '$(id)'],
+        'owner that is an option' => ['chown', '-R'],
+        'owner with a space' => ['chown', 'post gres'],
+        'owner with an empty user' => ['chown', ':999'],
+        'owner with an empty group' => ['chown', '999:'],
+        'owner with two groups' => ['chown', '999:999:999'],
+    ]);
+
+    test('rejects an invalid chmod on update and keeps the saved value', function () {
+        [$resource, $url] = filePermissionStorageTarget($this, 'application');
+        $storage = LocalFileVolume::create([
+            'fs_path' => $resource->workdir().'/server.key',
+            'mount_path' => '/certs/server.key',
+            'content' => 'private key',
+            'is_directory' => false,
+            'resource_id' => $resource->id,
+            'resource_type' => $resource->getMorphClass(),
+        ]);
+        $storage->forceFill(['chmod' => '0600'])->save();
+
+        $this->withToken($this->bearerToken)->patchJson($url, [
+            'uuid' => $storage->uuid,
+            'type' => 'file',
+            'chmod' => '0777 && id',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('chmod');
+
+        expect($storage->refresh()->chmod)->toBe('0600');
+    });
+
+    test('rejects chown and chmod for a persistent storage', function (string $resourceType) {
+        [$resource, $url, $payload] = filePermissionStorageTarget($this, $resourceType);
+        $volume = LocalPersistentVolume::create([
+            'name' => $resource->uuid.'-data',
+            'mount_path' => '/data',
+            'resource_id' => $resource->id,
+            'resource_type' => $resource->getMorphClass(),
+        ]);
+
+        $this->withToken($this->bearerToken)->postJson($url, [...$payload,
+            'type' => 'persistent',
+            'name' => 'other',
+            'mount_path' => '/other',
+            'chown' => '999:999',
+        ])->assertUnprocessable()
+            ->assertJsonPath('errors.chown', "Field 'chown' is not valid for type 'persistent'.");
+
+        // A volume of a service is read-only, so the read-only check rejects the field first.
+        $update = $this->withToken($this->bearerToken)->patchJson($url, [
+            'uuid' => $volume->uuid,
+            'type' => 'persistent',
+            'chmod' => '0600',
+        ])->assertUnprocessable();
+        expect($update->json('errors.chmod') ?? $update->json('read_only_fields'))
+            ->toBe($resourceType === 'service' ? ['chmod'] : "Field 'chmod' is not valid for type 'persistent'.");
+
+        expect($resource->persistentStorages()->where('mount_path', '/other')->exists())->toBeFalse();
+    })->with(['application', 'database', 'service']);
+
+    test('rejects chown and chmod for directory mounts and host file mounts', function (array $mount, string $message) {
+        [$resource, $url] = filePermissionStorageTarget($this, 'database');
+
+        $this->withToken($this->bearerToken)->postJson($url, [
+            'type' => 'file',
+            'mount_path' => '/data',
+            'chmod' => '0600',
+            ...$mount,
+        ])->assertUnprocessable()
+            ->assertJsonPath('errors.chmod', $message);
+
+        expect($resource->fileStorages()->exists())->toBeFalse();
+    })->with([
+        'directory mount' => [['is_directory' => true, 'fs_path' => 'data'], "Field 'chmod' is not valid for directory mounts."],
+        'host file mount' => [['is_host_file' => true, 'fs_path' => '/etc/hosts'], "Field 'chmod' is not valid for host file mounts."],
+    ]);
+
+    test('rejects chown and chmod from a token without the deploy ability on create and update', function () {
+        [$resource, $url] = filePermissionStorageTarget($this, 'database');
+        $writeToken = createStorageApiToken($this, ['read', 'write']);
+
+        $this->withToken($writeToken)->postJson($url, [
+            'type' => 'file',
+            'mount_path' => '/certs/server.key',
+            'chmod' => '0600',
+        ])->assertForbidden();
+        expect($resource->fileStorages()->exists())->toBeFalse();
+
+        $storage = LocalFileVolume::create([
+            'fs_path' => $resource->workdir().'/server.key',
+            'mount_path' => '/certs/server.key',
+            'is_directory' => false,
+            'resource_id' => $resource->id,
+            'resource_type' => $resource->getMorphClass(),
+        ]);
+        auth()->forgetGuards();
+
+        $this->withToken($writeToken)->patchJson($url, [
+            'uuid' => $storage->uuid,
+            'type' => 'file',
+            'chown' => '999:999',
+        ])->assertForbidden();
+        expect($storage->refresh()->chown)->toBeNull();
+    });
 });

@@ -103,6 +103,17 @@ class ValidationPatterns
     public const DOCKER_NETWORK_PATTERN = '/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/D';
 
     /**
+     * Pattern for the owner of a file storage (`chown`): a user name or numeric id, optionally
+     * followed by `:` and a group name or numeric id, for example 999:999 or postgres:postgres.
+     */
+    public const FILE_OWNER_PATTERN = '/\A(?:[A-Za-z_][A-Za-z0-9_.-]*|[0-9]+)(?::(?:[A-Za-z_][A-Za-z0-9_.-]*|[0-9]+))?\z/';
+
+    /**
+     * Pattern for the mode of a file storage (`chmod`): an octal mode without setuid, setgid or sticky bits, for example 600 or 0640.
+     */
+    public const FILE_MODE_PATTERN = '/\A0?[0-7]{3}\z/';
+
+    /**
      * Pattern for S3 bucket names.
      *
      * Bucket names must be 3-63 characters, start and end with a letter or
@@ -917,6 +928,30 @@ class ValidationPatterns
         return [
             "{$field}.regex" => 'The mount path must be an absolute path (start with /) and contain only letters, numbers, and . _ - / ~ @ +.',
             "{$field}.not_regex" => "The mount path must not contain '..' segments.",
+        ];
+    }
+
+    /**
+     * Get validation rules for the owner (`chown`) and mode (`chmod`) of a file storage.
+     *
+     * @return array{chown: list<string>, chmod: list<string>}
+     */
+    public static function filePermissionRules(): array
+    {
+        return [
+            'chown' => ['nullable', 'string', 'max:255', 'regex:'.self::FILE_OWNER_PATTERN],
+            'chmod' => ['nullable', 'string', 'regex:'.self::FILE_MODE_PATTERN],
+        ];
+    }
+
+    /**
+     * Get validation messages for the owner (`chown`) and mode (`chmod`) of a file storage.
+     */
+    public static function filePermissionMessages(): array
+    {
+        return [
+            'chown.regex' => 'The owner must be a user, or a user and a group separated by a colon, as names or numeric ids (for example 999:999).',
+            'chmod.regex' => 'The mode must be an octal mode with 3 digits, optionally led by 0, without setuid, setgid or sticky bits (for example 600 or 0640).',
         ];
     }
 

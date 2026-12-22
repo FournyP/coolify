@@ -4483,6 +4483,14 @@ paths:
                 fs_path:
                   type: string
                   description: 'Host path. Required for directory mounts and host file mounts. Optional for file mounts with content (default: inside the resource directory). An absolute path can be anywhere on the host; a relative path is inside the resource directory. A directory or file mount outside the resource directory needs a token with the deploy permission. Coolify never deletes a path outside the resource directory.'
+                chown:
+                  type: string
+                  nullable: true
+                  description: 'Owner that Coolify sets on the file on the server, as user or user:group with numeric ids or names (names resolve on the server, not in the container), for example 999:999 (file mounts only, not directory or host file mounts). Needs the deploy permission when set.'
+                chmod:
+                  type: string
+                  nullable: true
+                  description: 'Octal mode that Coolify sets on the file on the server, for example 0600 (file mounts only, not directory or host file mounts). Needs the deploy permission when set.'
               type: object
               additionalProperties: false
       responses:
@@ -4499,7 +4507,7 @@ paths:
         '404':
           $ref: '#/components/responses/404'
         '403':
-          description: 'The token needs the deploy permission for a mount outside the resource directory or for a file storage with content.'
+          description: 'The token needs the deploy permission for a mount outside the resource directory or for a file storage with content, an owner, or a mode.'
         '422':
           $ref: '#/components/responses/422'
       security:
@@ -4551,6 +4559,14 @@ paths:
                   type: string
                   nullable: true
                   description: 'The file content (file only, not allowed for read-only storages). Changing the content needs the deploy permission.'
+                chown:
+                  type: string
+                  nullable: true
+                  description: 'Owner that Coolify sets on the file on the server, as user or user:group with numeric ids or names (names resolve on the server, not in the container), for example 999:999 (file mounts only, not directory, host file, or read-only storages). A change needs the deploy permission. null stops setting it; the file keeps its current owner.'
+                chmod:
+                  type: string
+                  nullable: true
+                  description: 'Octal mode that Coolify sets on the file on the server, for example 0600 (file mounts only, not directory, host file, or read-only storages). A change needs the deploy permission. null stops setting it; Coolify then makes the file readable by every user again when it writes it, like any file storage.'
               type: object
               additionalProperties: false
       responses:
@@ -4567,7 +4583,7 @@ paths:
         '404':
           $ref: '#/components/responses/404'
         '403':
-          description: 'The token needs the deploy permission to change the content of a file outside the resource directory.'
+          description: 'The token needs the deploy permission to change the content of a file outside the resource directory, or the owner or mode of a file.'
         '422':
           $ref: '#/components/responses/422'
       security:
@@ -7930,6 +7946,14 @@ paths:
                 fs_path:
                   type: string
                   description: 'Host path. Required for directory mounts and host file mounts. Optional for file mounts with content (default: inside the resource directory). An absolute path can be anywhere on the host; a relative path is inside the resource directory. A directory or file mount outside the resource directory needs a token with the deploy permission. Coolify never deletes a path outside the resource directory.'
+                chown:
+                  type: string
+                  nullable: true
+                  description: 'Owner that Coolify sets on the file on the server, as user or user:group with numeric ids or names (names resolve on the server, not in the container), for example 999:999 (file mounts only, not directory or host file mounts). Needs the deploy permission when set.'
+                chmod:
+                  type: string
+                  nullable: true
+                  description: 'Octal mode that Coolify sets on the file on the server, for example 0600 (file mounts only, not directory or host file mounts). Needs the deploy permission when set.'
               type: object
               additionalProperties: false
       responses:
@@ -7946,7 +7970,7 @@ paths:
         '404':
           $ref: '#/components/responses/404'
         '403':
-          description: 'The token needs the deploy permission for a mount outside the resource directory or for a file storage with content.'
+          description: 'The token needs the deploy permission for a mount outside the resource directory or for a file storage with content, an owner, or a mode.'
         '422':
           $ref: '#/components/responses/422'
       security:
@@ -7998,6 +8022,14 @@ paths:
                   type: string
                   nullable: true
                   description: 'The file content (file only, not allowed for read-only storages). Changing the content needs the deploy permission.'
+                chown:
+                  type: string
+                  nullable: true
+                  description: 'Owner that Coolify sets on the file on the server, as user or user:group with numeric ids or names (names resolve on the server, not in the container), for example 999:999 (file mounts only, not directory, host file, or read-only storages). A change needs the deploy permission. null stops setting it; the file keeps its current owner.'
+                chmod:
+                  type: string
+                  nullable: true
+                  description: 'Octal mode that Coolify sets on the file on the server, for example 0600 (file mounts only, not directory, host file, or read-only storages). A change needs the deploy permission. null stops setting it; Coolify then makes the file readable by every user again when it writes it, like any file storage.'
               type: object
               additionalProperties: false
       responses:
@@ -8014,7 +8046,7 @@ paths:
         '404':
           $ref: '#/components/responses/404'
         '403':
-          description: 'The token needs the deploy permission to change the content of a file outside the resource directory.'
+          description: 'The token needs the deploy permission to change the content of a file outside the resource directory, or the owner or mode of a file.'
         '422':
           $ref: '#/components/responses/422'
       security:
@@ -17339,6 +17371,14 @@ paths:
                 fs_path:
                   type: string
                   description: 'Host path. Required for directory mounts and host file mounts. Optional for file mounts with content (default: inside the resource directory). An absolute path can be anywhere on the host; a relative path is inside the resource directory. A directory or file mount outside the resource directory needs a token with the deploy permission. Coolify never deletes a path outside the resource directory.'
+                chown:
+                  type: string
+                  nullable: true
+                  description: 'Owner that Coolify sets on the file on the server, as user or user:group with numeric ids or names (names resolve on the server, not in the container), for example 999:999 (file mounts only, not directory or host file mounts). Needs the deploy permission when set.'
+                chmod:
+                  type: string
+                  nullable: true
+                  description: 'Octal mode that Coolify sets on the file on the server, for example 0600 (file mounts only, not directory or host file mounts). Needs the deploy permission when set.'
               type: object
               additionalProperties: false
       responses:
@@ -17355,7 +17395,7 @@ paths:
         '404':
           $ref: '#/components/responses/404'
         '403':
-          description: 'The token needs the deploy permission for a mount outside the resource directory or for a file storage with content.'
+          description: 'The token needs the deploy permission for a mount outside the resource directory or for a file storage with content, an owner, or a mode.'
         '422':
           $ref: '#/components/responses/422'
       security:
@@ -17407,6 +17447,14 @@ paths:
                   type: string
                   nullable: true
                   description: 'The file content (file only, not allowed for read-only storages). Changing the content needs the deploy permission.'
+                chown:
+                  type: string
+                  nullable: true
+                  description: 'Owner that Coolify sets on the file on the server, as user or user:group with numeric ids or names (names resolve on the server, not in the container), for example 999:999 (file mounts only, not directory, host file, or read-only storages). A change needs the deploy permission. null stops setting it; the file keeps its current owner.'
+                chmod:
+                  type: string
+                  nullable: true
+                  description: 'Octal mode that Coolify sets on the file on the server, for example 0600 (file mounts only, not directory, host file, or read-only storages). A change needs the deploy permission. null stops setting it; Coolify then makes the file readable by every user again when it writes it, like any file storage.'
               type: object
               additionalProperties: false
       responses:
@@ -17423,7 +17471,7 @@ paths:
         '404':
           $ref: '#/components/responses/404'
         '403':
-          description: 'The token needs the deploy permission to change the content of a file outside the resource directory.'
+          description: 'The token needs the deploy permission to change the content of a file outside the resource directory, or the owner or mode of a file.'
         '422':
           $ref: '#/components/responses/422'
       security:

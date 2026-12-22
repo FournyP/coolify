@@ -37,6 +37,7 @@ use Spatie\Activitylog\Models\Activity;
 
 class ServicesController extends Controller
 {
+    use Concerns\HandlesFileStoragePermissions;
     use Concerns\HandlesTagsApi;
     use Concerns\RequiresDeployAbility;
     use Concerns\RequiresDeployForOutsideHostPaths;
@@ -2716,6 +2717,8 @@ class ServicesController extends Controller
                             'content' => ['type' => 'string', 'nullable' => true, 'description' => 'File content (file only, optional). Needs the deploy ability when set.'],
                             'is_directory' => ['type' => 'boolean', 'description' => 'Whether this is a directory mount (file only, default false).'],
                             'fs_path' => ['type' => 'string', 'description' => 'Host path. Required for directory mounts and host file mounts. Optional for file mounts with content (default: inside the resource directory). An absolute path can be anywhere on the host; a relative path is inside the resource directory. A directory or file mount outside the resource directory needs a token with the deploy permission. Coolify never deletes a path outside the resource directory.'],
+                            'chown' => ['type' => 'string', 'nullable' => true, 'description' => 'Owner that Coolify sets on the file on the server, as user or user:group with numeric ids or names (names resolve on the server, not in the container), for example 999:999 (file mounts only, not directory or host file mounts). Needs the deploy permission when set.'],
+                            'chmod' => ['type' => 'string', 'nullable' => true, 'description' => 'Octal mode that Coolify sets on the file on the server, for example 0600 (file mounts only, not directory or host file mounts). Needs the deploy permission when set.'],
                         ],
                         additionalProperties: false,
                     ),
@@ -2731,7 +2734,7 @@ class ServicesController extends Controller
             new OA\Response(response: 401, ref: '#/components/responses/401'),
             new OA\Response(response: 400, ref: '#/components/responses/400'),
             new OA\Response(response: 404, ref: '#/components/responses/404'),
-            new OA\Response(response: 403, description: 'The token needs the deploy permission for a mount outside the resource directory or for a file storage with content.'),
+            new OA\Response(response: 403, description: 'The token needs the deploy permission for a mount outside the resource directory or for a file storage with content, an owner, or a mode.'),
             new OA\Response(response: 422, ref: '#/components/responses/422'),
         ]
     )]
@@ -2763,9 +2766,10 @@ class ServicesController extends Controller
             'is_directory' => 'boolean',
             'is_host_file' => 'boolean',
             'fs_path' => 'string',
-        ], ValidationPatterns::volumeMountPathMessages());
+            ...ValidationPatterns::filePermissionRules(),
+        ], [...ValidationPatterns::volumeMountPathMessages(), ...ValidationPatterns::filePermissionMessages()]);
 
-        $allAllowedFields = ['type', 'resource_uuid', 'name', 'mount_path', 'content', 'is_directory', 'is_host_file', 'fs_path'];
+        $allAllowedFields = ['type', 'resource_uuid', 'name', 'mount_path', 'content', 'is_directory', 'is_host_file', 'fs_path', 'chown', 'chmod'];
         $extraFields = array_diff(array_keys($request->all()), $allAllowedFields);
         if ($validator->fails() || ! empty($extraFields)) {
             $errors = $validator->errors();
@@ -2797,7 +2801,7 @@ class ServicesController extends Controller
                 ], 422);
             }
 
-            $typeSpecificInvalidFields = array_intersect(['content', 'is_directory', 'is_host_file', 'fs_path'], array_keys($request->all()));
+            $typeSpecificInvalidFields = array_intersect(['content', 'is_directory', 'is_host_file', 'fs_path', 'chown', 'chmod'], array_keys($request->all()));
             if (! empty($typeSpecificInvalidFields)) {
                 return response()->json([
                     'message' => 'Validation failed.',
@@ -2841,6 +2845,10 @@ class ServicesController extends Controller
                 'message' => 'Validation failed.',
                 'errors' => ['is_host_file' => ['Host file mounts cannot also be directory mounts.']],
             ], 422);
+        }
+
+        if ($invalid = $this->filePermissionsNotValidResponse($request, $isDirectory, $isHostFile)) {
+            return $invalid;
         }
 
         if ($isDirectory) {
@@ -2950,8 +2958,11 @@ class ServicesController extends Controller
                     return $forbidden;
                 }
             }
+            if ($forbidden = $this->filePermissionChangeForbiddenResponse($request)) {
+                return $forbidden;
+            }
 
-            $storage = LocalFileVolume::create([
+            $storage = new LocalFileVolume([
                 'fs_path' => $fsPath,
                 'mount_path' => $mountPath,
                 'content' => $request->content,
@@ -2959,6 +2970,8 @@ class ServicesController extends Controller
                 'resource_id' => $subResource->id,
                 'resource_type' => get_class($subResource),
             ]);
+            // The owner and mode are not fillable: only validated request values set them.
+            $storage->forceFill($request->only(['chown', 'chmod']))->save();
         }
 
         auditLog('api.service.storage_created', [
@@ -3010,6 +3023,8 @@ class ServicesController extends Controller
                             'name' => ['type' => 'string', 'description' => 'The volume name (persistent only, not allowed for read-only storages).'],
                             'mount_path' => ['type' => 'string', 'description' => 'The container mount path (not allowed for read-only storages).'],
                             'content' => ['type' => 'string', 'nullable' => true, 'description' => 'The file content (file only, not allowed for read-only storages). Changing the content needs the deploy permission.'],
+                            'chown' => ['type' => 'string', 'nullable' => true, 'description' => 'Owner that Coolify sets on the file on the server, as user or user:group with numeric ids or names (names resolve on the server, not in the container), for example 999:999 (file mounts only, not directory, host file, or read-only storages). A change needs the deploy permission. null stops setting it; the file keeps its current owner.'],
+                            'chmod' => ['type' => 'string', 'nullable' => true, 'description' => 'Octal mode that Coolify sets on the file on the server, for example 0600 (file mounts only, not directory, host file, or read-only storages). A change needs the deploy permission. null stops setting it; Coolify then makes the file readable by every user again when it writes it, like any file storage.'],
                         ],
                         additionalProperties: false,
                     ),
@@ -3036,7 +3051,7 @@ class ServicesController extends Controller
             ),
             new OA\Response(
                 response: 403,
-                description: 'The token needs the deploy permission to change the content of a file outside the resource directory.',
+                description: 'The token needs the deploy permission to change the content of a file outside the resource directory, or the owner or mode of a file.',
             ),
             new OA\Response(
                 response: 422,
@@ -3075,9 +3090,10 @@ class ServicesController extends Controller
             'name' => ['string', 'regex:'.ValidationPatterns::VOLUME_NAME_PATTERN],
             'mount_path' => $request->type === 'persistent' ? ValidationPatterns::volumeMountPathRules() : 'string',
             'content' => 'string|nullable',
-        ], ValidationPatterns::volumeMountPathMessages());
+            ...ValidationPatterns::filePermissionRules(),
+        ], [...ValidationPatterns::volumeMountPathMessages(), ...ValidationPatterns::filePermissionMessages()]);
 
-        $allAllowedFields = ['uuid', 'id', 'type', 'is_preview_suffix_enabled', 'name', 'mount_path', 'content'];
+        $allAllowedFields = ['uuid', 'id', 'type', 'is_preview_suffix_enabled', 'name', 'mount_path', 'content', 'chown', 'chmod'];
         $extraFields = array_diff(array_keys($request->all()), $allAllowedFields);
         if ($validator->fails() || ! empty($extraFields)) {
             $errors = $validator->errors();
@@ -3152,7 +3168,7 @@ class ServicesController extends Controller
         }
 
         $isReadOnly = $storage->shouldBeReadOnlyInUI();
-        $editableOnlyFields = ['name', 'mount_path', 'content'];
+        $editableOnlyFields = ['name', 'mount_path', 'content', 'chown', 'chmod'];
         $requestedEditableFields = array_intersect($editableOnlyFields, array_keys($request->all()));
 
         if ($isReadOnly && ! empty($requestedEditableFields)) {
@@ -3165,7 +3181,7 @@ class ServicesController extends Controller
         // Reject fields that don't apply to the given storage type
         if (! $isReadOnly) {
             $typeSpecificInvalidFields = $request->type === 'persistent'
-                ? array_intersect(['content'], array_keys($request->all()))
+                ? array_intersect(['content', 'chown', 'chmod'], array_keys($request->all()))
                 : array_intersect(['name', 'host_path'], array_keys($request->all()));
 
             if (! empty($typeSpecificInvalidFields)) {
@@ -3175,9 +3191,17 @@ class ServicesController extends Controller
                         ->mapWithKeys(fn ($field) => [$field => "Field '{$field}' is not valid for type '{$request->type}'."]),
                 ], 422);
             }
+
+            if ($storage instanceof LocalFileVolume && ($invalid = $this->filePermissionsNotValidResponse($request, (bool) $storage->is_directory, (bool) $storage->is_host_file))) {
+                return $invalid;
+            }
         }
 
         if (! $isReadOnly && ($forbidden = $this->contentChangeForbiddenResponse($request, $storage))) {
+            return $forbidden;
+        }
+
+        if (! $isReadOnly && ($forbidden = $this->filePermissionChangeForbiddenResponse($request, $storage))) {
             return $forbidden;
         }
 
@@ -3202,12 +3226,13 @@ class ServicesController extends Controller
                 if ($request->has('content')) {
                     $storage->content = $request->content;
                 }
+                $storage->forceFill($request->only(['chown', 'chmod']));
             }
         }
 
         $storage->save();
 
-        if ($storage instanceof LocalFileVolume && $storage->wasChanged('content')) {
+        if ($storage instanceof LocalFileVolume && $storage->wasChanged(['content', 'chown', 'chmod'])) {
             ServerStorageSaveJob::dispatch($storage);
         }
 
